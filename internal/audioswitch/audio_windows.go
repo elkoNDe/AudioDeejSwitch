@@ -67,6 +67,19 @@ func Devices() ([]Device, error) {
 	return devices, nil
 }
 
+func CurrentOutputID() (string, error) {
+	devices, err := Devices()
+	if err != nil {
+		return "", err
+	}
+	for _, d := range devices {
+		if d.Default {
+			return d.ID, nil
+		}
+	}
+	return "", nil
+}
+
 func readDevice(c *wca.IMMDeviceCollection, index uint32) (Device, error) {
 	var endpoint *wca.IMMDevice
 	if err := c.Item(index, &endpoint); err != nil {

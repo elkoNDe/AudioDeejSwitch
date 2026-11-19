@@ -18,6 +18,13 @@ const (
 	rpcEChangedMode = 0x80010106
 )
 
+func nextToggleTarget(current, a, b string) string {
+	if current == a {
+		return b
+	}
+	return a
+}
+
 func initializeCOM() (func(), error) {
 	err := ole.CoInitializeEx(0, ole.COINIT_APARTMENTTHREADED)
 	if err == nil {
@@ -57,13 +64,11 @@ func Start(notify func(string, string)) (stop func(), next func()) {
 		register := user32.NewProc("RegisterHotKey")
 		unregister := user32.NewProc("UnregisterHotKey")
 		active := map[uintptr]Binding{}
-		toggleState := map[uintptr]int{}
 		clear := func() {
 			for id := range active {
 				unregister.Call(0, id)
 			}
 			active = map[uintptr]Binding{}
-			toggleState = map[uintptr]int{}
 		}
 		defer clear()
 		var cfg Config
@@ -101,11 +106,14 @@ func Start(notify func(string, string)) (stop func(), next func()) {
 				notify("No se pudo cambiar la salida", err.Error())
 			}
 		}
-		trigger := func(id uintptr, b Binding) {
+		trigger := func(b Binding) {
 			if strings.EqualFold(b.DeviceID, "toggle") && len(b.Toggle) == 2 {
-				next := toggleState[id] % 2
-				toggleState[id] = next + 1
-				switchTo(b.Toggle[next].DeviceID)
+				current, err := CurrentOutputID()
+				if err != nil {
+					notify("No se pudo cambiar la salida", err.Error())
+					return
+				}
+				switchTo(nextToggleTarget(current, b.Toggle[0].DeviceID, b.Toggle[1].DeviceID))
 				return
 			}
 			switchTo(b.DeviceID)
@@ -164,7 +172,7 @@ func Start(notify func(string, string)) (stop func(), next func()) {
 				var msg win.MSG
 				for win.PeekMessage(&msg, 0, win.WM_HOTKEY, win.WM_HOTKEY, win.PM_REMOVE) {
 					if b, ok := active[uintptr(msg.WParam)]; ok {
-						trigger(uintptr(msg.WParam), b)
+						trigger(b)
 					}
 				}
 			}
